@@ -130,6 +130,13 @@ func TestLaunchPassesOptionsAndParsesID(t *testing.T) {
 	if !strings.HasPrefix(string(args), want) {
 		t.Fatalf("args:\n%s\nwant prefix\n%s", args, want)
 	}
+	colored := "#!/bin/sh\nprintf 'backgrounded \\302\\267 \\033[36m6a1b9564\\033[39m \\302\\267 n\\n'\n"
+	if err := os.WriteFile(fake, []byte(colored), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if id, err := Launch(context.Background(), LaunchOptions{Dir: dir, Prompt: "x"}); err != nil || id != "6a1b9564" {
+		t.Fatalf("coloured output: %q, %v", id, err)
+	}
 	if err := os.WriteFile(fake, []byte("#!/bin/sh\necho 'Workspace not trusted.'\nexit 1\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}

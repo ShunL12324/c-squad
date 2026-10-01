@@ -176,3 +176,34 @@ func TestRunGivesUpOnPersistentErrors(t *testing.T) {
 		t.Fatal("lock held after giving up")
 	}
 }
+
+func TestLaunchAdoptsSessionWhenOutputUnparsed(t *testing.T) {
+	store, err := queue.Open(filepath.Join(t.TempDir(), "q.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	f := &fake{sessions: map[string]claude.Session{}}
+	d := f.dispatcher(store, 2)
+	now := time.Now()
+	// An old session from a previous database with the same name must not be
+	// adopted.
+	f.sessions["old"] = claude.Session{ID: "old", Name: "T1 · a", State: claude.StateDone, StartedAt: now.Add(-time.Hour).UnixMilli()}
+	d.Launch = func(_ context.Context, o claude.LaunchOptions) (string, error) {
+		if o.Prompt == "b" {
+			f.sessions["new"] = claude.Session{ID: "new", Name: o.Name, State: claude.StateWorking, StartedAt: time.Now().UnixMilli()}
+		}
+		return "", errors.New("claude --bg did not report a session ID")
+	}
+	a, _ := store.Add(queue.Task{Prompt: "a", Cwd: "/p"})
+	b, _ := store.Add(queue.Task{Prompt: "b", Cwd: "/p"})
+	if _, err := d.Step(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := store.Get(a.ID); got.State != queue.Failed || got.Session != "" {
+		t.Fatalf("a = %+v", got)
+	}
+	if got, _ := store.Get(b.ID); got.State != queue.Launched || got.Session != "new" {
+		t.Fatalf("b = %+v", got)
+	}
+}

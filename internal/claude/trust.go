@@ -18,15 +18,8 @@ import (
 // internal file rather than a supported interface. The file is replaced
 // atomically, but a running Claude Code process that rewrites it at the same
 // moment can still lose one side's change. Nothing is written when dir or one
-// of its parents is already trusted. The home directory is refused because
-// Claude Code never persists trust for it.
+// of its parents is already trusted.
 func EnsureTrusted(dir string) error {
-	home, err := os.UserHomeDir()
-	if err == nil {
-		if h, e := paths.Canonical(home); e == nil && h == dir {
-			return errors.New("claude does not persist trust for the home directory; queue the task in a project directory")
-		}
-	}
 	path, err := paths.ClaudeState()
 	if err != nil {
 		return err

@@ -17,6 +17,10 @@ import (
 // configuration does not set one.
 const DefaultSlots = 6
 
+// DefaultPermissionMode skips Claude Code's permission prompts, the same as
+// --dangerously-skip-permissions: queued sessions run unattended.
+const DefaultPermissionMode = "bypassPermissions"
+
 // MaxSlots bounds slots so a typo cannot start dozens of sessions at once.
 const MaxSlots = 32
 
@@ -27,7 +31,8 @@ type Config struct {
 	Slots int `toml:"slots"`
 	// Model is the default --model for queued sessions; a task can override it.
 	Model string `toml:"model"`
-	// PermissionMode is passed to queued sessions as --permission-mode.
+	// PermissionMode is passed to the console and queued sessions as
+	// --permission-mode. An empty string keeps Claude Code's own default.
 	PermissionMode string `toml:"permission_mode"`
 }
 
@@ -43,7 +48,7 @@ func Path() (string, error) {
 // Load reads the configuration file. A missing file yields the defaults, and
 // unknown keys, including those of the previous format, are ignored.
 func Load() (Config, error) {
-	cfg := Config{Slots: DefaultSlots}
+	cfg := Config{Slots: DefaultSlots, PermissionMode: DefaultPermissionMode}
 	path, err := Path()
 	if err != nil {
 		return cfg, err

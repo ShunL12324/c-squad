@@ -5,7 +5,9 @@
 //	claude agents --json --all               list sessions
 //	claude rm ID [--discard-unpushed TOKEN]  remove a session
 //
-// Prompts steer it: LAUNCH_FAIL makes --bg fail, SLOW_LAUNCH delays it.
+// Prompts steer it: LAUNCH_FAIL makes --bg fail, SLOW_LAUNCH delays it,
+// COLOR wraps the printed ID in colour codes and GARBLED prints no ID at all
+// although the session starts.
 // A file ID.unpushed makes rm refuse without the discard token, and a file
 // AGENTS_FAIL makes the listing fail.
 package main
@@ -28,6 +30,7 @@ type session struct {
 	Name      string `json:"name"`
 	Cwd       string `json:"cwd"`
 	Kind      string `json:"kind"`
+	StartedAt int64  `json:"startedAt"`
 	Status    string `json:"status"`
 	State     string `json:"state"`
 }
@@ -67,7 +70,7 @@ func launch(state string, args []string) {
 	b := make([]byte, 4)
 	_, _ = rand.Read(b)
 	id := hex.EncodeToString(b)
-	s := session{ID: id, SessionID: id + "-0000-4000-8000-000000000000", Name: name, Cwd: cwd, Kind: "background", Status: "busy", State: "working"}
+	s := session{ID: id, SessionID: id + "-0000-4000-8000-000000000000", Name: name, Cwd: cwd, Kind: "background", StartedAt: time.Now().UnixMilli(), Status: "busy", State: "working"}
 	// Record the peak number of working sessions, including this one.
 	working := 1
 	for _, other := range sessions(state) {
@@ -88,7 +91,14 @@ func launch(state string, args []string) {
 	transcript := line(map[string]any{"type": "user", "cwd": cwd, "gitBranch": "main", "message": map[string]any{"content": prompt}}) +
 		line(map[string]any{"type": "assistant", "cwd": cwd, "gitBranch": "main", "message": map[string]any{"content": []any{map[string]any{"type": "text", "text": "Working on " + name}}}})
 	must(os.WriteFile(filepath.Join(dir, s.SessionID+".jsonl"), []byte(transcript), 0o600))
-	fmt.Printf("backgrounded · %s · %s\n", id, name)
+	switch {
+	case strings.Contains(prompt, "GARBLED"):
+		fmt.Println("session started")
+	case strings.Contains(prompt, "COLOR"):
+		fmt.Printf("backgrounded · \x1b[36m%s\x1b[39m · %s\n\x1b[2m  claude attach %s\x1b[22m\n", id, name, id)
+	default:
+		fmt.Printf("backgrounded · %s · %s\n", id, name)
+	}
 }
 
 func list(state string) {

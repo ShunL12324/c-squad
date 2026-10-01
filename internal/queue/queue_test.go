@@ -157,3 +157,13 @@ func TestConcurrentOpen(t *testing.T) {
 		t.Fatalf("%d tasks, want %d", len(tasks), n)
 	}
 }
+
+func TestDisplayNameKeepsTheLabel(t *testing.T) {
+	named := Task{ID: 7, Name: "retry sqlite busy", Prompt: "long prompt"}
+	if got := named.DisplayName(); got != "T7 · retry sqlite busy" {
+		t.Fatalf("named: %q", got)
+	}
+	if got := (Task{ID: 8, Prompt: "\n  fix the thing\nmore"}).DisplayName(); got != "T8 · fix the thing" {
+		t.Fatalf("unnamed: %q", got)
+	}
+}

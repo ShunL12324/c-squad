@@ -90,6 +90,10 @@ type LaunchOptions struct {
 	PermissionMode string
 }
 
+// ansi matches terminal escape sequences; claude colours its output when the
+// environment asks for colour even though csquad reads it through a pipe.
+var ansi = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
+
 var backgrounded = regexp.MustCompile(`backgrounded\s+·\s+([0-9a-f]{6,})`)
 
 // Launch starts a background session with `claude --bg` and returns its short
@@ -159,8 +163,8 @@ func run(ctx context.Context, dir string, timeout time.Duration, args ...string)
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		detail := strings.TrimSpace(stderr.String() + "\n" + stdout.String())
-		return nil, fmt.Errorf("claude %s: %w: %s", args[0], err, detail)
+		return nil, fmt.Errorf("claude %s: %w: %s", args[0], err, ansi.ReplaceAllString(detail, ""))
 	}
 	// Some notices go to stderr; the session ID line may be on either stream.
-	return append(stdout.Bytes(), stderr.Bytes()...), nil
+	return ansi.ReplaceAll(append(stdout.Bytes(), stderr.Bytes()...), nil), nil
 }

@@ -13,3 +13,9 @@ var Console string
 //
 //go:embed worker.md
 var Worker string
+
+// ForWorker returns the worker prompt for the task labelled label (e.g. "T12"),
+// which the worker uses to name its worktree and branches.
+func ForWorker(label string) string {
+	return Worker + "\nYour csquad task ID is " + label + ".\n"
+}

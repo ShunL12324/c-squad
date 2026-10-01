@@ -115,6 +115,23 @@ func (d *Dispatcher) Step(ctx context.Context) (int, error) {
 	return remaining, nil
 }
 
+// find returns the session launched for t at or after started, matched by its
+// unique display name, or "" when there is none.
+func (d *Dispatcher) find(ctx context.Context, t queue.Task, started time.Time) string {
+	sessions, err := d.Sessions(ctx)
+	if err != nil {
+		return ""
+	}
+	// Session clocks are in milliseconds; allow for a coarse clock.
+	since := started.Add(-5 * time.Second).UnixMilli()
+	for id, s := range sessions {
+		if s.Name == t.DisplayName() && s.StartedAt >= since {
+			return id
+		}
+	}
+	return ""
+}
+
 func (d *Dispatcher) launch(ctx context.Context, t queue.Task) {
 	fail := func(err error) {
 		_, _ = fmt.Fprintf(d.Log, "%s %s launch failed: %v\n", stamp(d.now()), t.Label(), err)
@@ -130,13 +147,19 @@ func (d *Dispatcher) launch(ctx context.Context, t queue.Task) {
 	if model == "" {
 		model = d.Config.Model
 	}
+	started := d.now()
 	id, err := d.Launch(ctx, claude.LaunchOptions{
-		Dir: t.Cwd, Name: t.DisplayName(), Prompt: t.Prompt, SystemPrompt: prompts.Worker,
+		Dir: t.Cwd, Name: t.DisplayName(), Prompt: t.Prompt, SystemPrompt: prompts.ForWorker(t.Label()),
 		Agent: t.Agent, Model: model, PermissionMode: d.Config.PermissionMode,
 	})
 	if err != nil {
-		fail(err)
-		return
+		// claude may have started the session but printed something csquad
+		// could not parse; adopt it rather than lose it.
+		if id = d.find(ctx, t, started); id == "" {
+			fail(err)
+			return
+		}
+		_, _ = fmt.Fprintf(d.Log, "%s %s launch reported %v; found its session %s\n", stamp(d.now()), t.Label(), err, id)
 	}
 	if err := d.Store.SetSession(t.ID, id); err != nil {
 		_, _ = fmt.Fprintf(d.Log, "%s %s record session %s: %v\n", stamp(d.now()), t.Label(), id, err)

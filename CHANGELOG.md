@@ -4,6 +4,41 @@ Release dates use UTC. This file starts with the verified v0.7.0 and v0.7.1
 release history; earlier releases remain available on
 [GitHub Releases](https://github.com/ShunL12324/c-squad/releases).
 
+## Unreleased
+
+### Changed
+
+- Session names always start with the task ID (`T12 · TITLE`), so agent view
+  lists queued work as T1, T2, ... `--name` now sets only the title.
+- The console prompt asks for a short `--name` on every task, and workers are
+  told their task ID and name worktrees `t12-SLUG` and branches
+  `csquad/t12-SLUG`.
+- Sessions skip permission prompts by default: `permission_mode` defaults to
+  `bypassPermissions` and now applies to the console as well. Set it to `""`
+  to keep Claude Code's own default, or pass `--permission-mode` after `--`.
+- `csquad` marks the console's directory trusted before starting Claude Code,
+  so the workspace trust prompt no longer appears, including in `~`.
+- The console prompt says to send follow-up instructions to a task with Claude
+  Code's built-in `SendMessage` tool, addressed by session name, instead of
+  looking for a csquad command; workers treat such messages as the user's.
+- The console shows every open task in its status line, below the user's own
+  status line: `T12 title` with a coloured state badge (needs input, done,
+  failed, working, starting, queued), tasks that need attention first,
+  refreshed every 5 seconds. It is injected with `--settings` for the console
+  only; nothing is written to Claude Code's settings. New command:
+  `csquad statusline`.
+- `csquad finish` heads its plan with the task title and target branch.
+
+### Fixed
+
+- A task was recorded as "launch failed" although its session started, when
+  `claude --bg` coloured its output (as it does inside a Claude Code session
+  that asks for colour). Colour codes are stripped from claude's output, and
+  a launch whose output cannot be parsed now adopts the session started under
+  the task's name.
+- `csquad finish --dry-run` marked a failed task finished instead of only
+  reporting it.
+
 ## v0.13.1 — 2026-09-30
 
 ### Fixed

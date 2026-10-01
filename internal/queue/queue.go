@@ -40,7 +40,7 @@ var ErrNotFound = errors.New("task not found")
 type Task struct {
 	ID     int64
 	Prompt string
-	// Name is the session display name the user chose; empty uses DisplayName.
+	// Name is the short title the user chose; empty uses the prompt's first line.
 	Name       string
 	Cwd        string
 	Agent      string
@@ -57,14 +57,17 @@ type Task struct {
 // Label is the short identifier shown to users, e.g. T12.
 func (t Task) Label() string { return "T" + strconv.FormatInt(t.ID, 10) }
 
-// DisplayName is the session name used at launch: the chosen name, or the task
-// label followed by the prompt's first line.
-func (t Task) DisplayName() string {
+// Title is the chosen name, or the prompt's first line cut to max runes.
+func (t Task) Title(max int) string {
 	if t.Name != "" {
 		return t.Name
 	}
-	return t.Label() + " · " + Summary(t.Prompt, 48)
+	return Summary(t.Prompt, max)
 }
+
+// DisplayName is the session name used at launch. It always starts with the
+// task label so sessions sort and read as T1, T2, ... in agent view.
+func (t Task) DisplayName() string { return t.Label() + " · " + t.Title(48) }
 
 // Summary returns the first non-empty line of text, cut to max runes.
 func Summary(text string, max int) string {

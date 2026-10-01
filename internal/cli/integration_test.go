@@ -112,7 +112,8 @@ type fakeSession struct {
 	ID, SessionID, Name, Cwd, State string
 }
 
-// sessions returns the fake sessions keyed by name.
+// sessions returns the fake sessions keyed by title, the session name without
+// its "T12 · " prefix.
 func (e *env) sessions() map[string]fakeSession {
 	e.t.Helper()
 	out := map[string]fakeSession{}
@@ -121,7 +122,11 @@ func (e *env) sessions() map[string]fakeSession {
 		var s fakeSession
 		data, err := os.ReadFile(f)
 		if err == nil && json.Unmarshal(data, &s) == nil {
-			out[s.Name] = s
+			if _, title, ok := strings.Cut(s.Name, " · "); ok {
+				out[title] = s
+			} else {
+				e.t.Errorf("session name %q lacks the task ID prefix", s.Name)
+			}
 		}
 	}
 	return out
@@ -220,8 +225,13 @@ func TestConcurrentAddsRespectSlots(t *testing.T) {
 		t.Fatalf("tasks: %d, want IDs 1..20", len(tasks))
 	}
 	e.waitFor("the dispatcher to exit", func() bool { return !dispatch.Running(e.dataDir()) })
-	args, _ := os.ReadFile(filepath.Join(e.state, e.sessions()["task-0"].ID+".args"))
-	if !strings.Contains(string(args), "--append-system-prompt\n# csquad worker") || !strings.HasSuffix(string(args), "--\ndo 0") {
+	first := e.sessions()["task-0"]
+	args, _ := os.ReadFile(filepath.Join(e.state, first.ID+".args"))
+	label := strings.TrimSuffix(first.Name, " · task-0")
+	if !strings.Contains(string(args), "--append-system-prompt\n# csquad worker") ||
+		!strings.Contains(string(args), "Your csquad task ID is "+label+".") ||
+		!strings.Contains(string(args), "--name\n"+label+" · task-0\n") ||
+		!strings.Contains(string(args), "--permission-mode\nbypassPermissions\n") || !strings.HasSuffix(string(args), "--\ndo 0") {
 		t.Fatalf("launch arguments:\n%s", args)
 	}
 }
@@ -257,6 +267,9 @@ func TestLaunchFailureDoesNotStallTheQueue(t *testing.T) {
 	if out := e.ok(dir, "peek", "T1"); !strings.Contains(out, "no session yet") || !strings.Contains(out, "Workspace not trusted") {
 		t.Fatalf("peek:\n%s", out)
 	}
+	if out := e.ok(dir, "finish", "--dry-run", "T1"); !strings.Contains(out, "would only be marked finished") || !strings.Contains(e.ok(dir, "ls"), "T1  launch failed") {
+		t.Fatalf("finish --dry-run changed the task:\n%s", out)
+	}
 	if out := e.ok(dir, "finish", "T1"); !strings.Contains(out, "never started") {
 		t.Fatalf("finish:\n%s", out)
 	}
@@ -265,6 +278,22 @@ func TestLaunchFailureDoesNotStallTheQueue(t *testing.T) {
 	}
 	if out := e.ok(dir, "ls", "--history"); !strings.Contains(out, "T1  finished") {
 		t.Fatalf("ls --history:\n%s", out)
+	}
+}
+
+// The session ID must be recovered however claude prints it.
+func TestLaunchOutputVariants(t *testing.T) {
+	e := newEnv(t, 3)
+	dir := e.dir("proj")
+	e.ok(dir, "add", "--name", "color", "COLOR output")
+	e.ok(dir, "add", "--name", "garbled", "GARBLED output")
+	e.waitFor("both sessions", func() bool { return len(e.sessions()) == 2 })
+	e.waitFor("the dispatcher to exit", func() bool { return !dispatch.Running(e.dataDir()) })
+	out := e.ok(dir, "ls")
+	for _, title := range []string{"color", "garbled"} {
+		if s := e.sessions()[title]; !strings.Contains(out, s.ID+"  "+title) || strings.Contains(out, "launch failed") {
+			t.Fatalf("%s session %s not recorded:\n%s", title, s.ID, out)
+		}
 	}
 }
 
@@ -356,7 +385,7 @@ func TestLsScopes(t *testing.T) {
 	check(a, nil, []string{"in-a", "in-sub"}, []string{"in-b", "DIR"})
 	check(sub, nil, []string{"in-sub"}, []string{"in-a", "in-b"})
 	check(sub, []string{"--all"}, []string{"in-a", "in-sub", "in-b", "DIR", "~/b"}, nil)
-	check(sub, nil, []string{"Working on in-sub"}, nil)
+	check(sub, nil, []string{"Working on T2 · in-sub"}, nil)
 }
 
 func TestSessionStateUnavailable(t *testing.T) {

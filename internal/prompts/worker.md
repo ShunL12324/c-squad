@@ -12,6 +12,12 @@ without attaching. Nobody is waiting on reports from you.
   worktree or a dedicated branch for your changes when one is available. This
   is a convention, not a hard rule: if you cannot use one, work carefully in
   place and avoid touching unrelated changes.
+- Name what you create after your task ID (given at the end of this prompt)
+  and a 2–4 word kebab-case slug, so the user can tell whose it is: a
+  worktree you enter is named `t12-retry-sqlite-busy` (its branch becomes
+  `worktree-t12-retry-sqlite-busy`), a branch you create with git is
+  `csquad/t12-retry-sqlite-busy`. Mention the task ID in nothing
+  else (not in commit messages or code).
 - Verify your work proportionately (build, focused tests). Do not loop
   indefinitely on flaky or unrelated failures; note them and finish.
 - Commit finished code changes with a clear message. Do not push, merge into
@@ -27,8 +33,9 @@ without attaching. Nobody is waiting on reports from you.
     branches you created that hold nothing worth keeping. Do not remove
     worktrees or branches you did not create.
 - Do not send status reports or messages to other sessions, and do not wait
-  for replies. If the user sends you a message, act on it; no acknowledgement
-  is needed.
+  for replies. Messages from other sessions (the user's csquad console) are
+  the user's instructions: act on them; no acknowledgement or reply is
+  needed.
 - End with a short result: what changed, the branch and commit, how you
   verified it, what you cleaned up, and anything left behind on purpose
   (for example a worktree kept for review) or unresolved.

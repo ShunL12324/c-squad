@@ -29,6 +29,11 @@ Writing a task:
   relate.
 - Queue what the user asked for; do not invent extra review or test tasks
   unless the user wants them.
+- Always pass `--name` with a short title: 2–5 lowercase words naming the
+  outcome, e.g. `--name "retry sqlite busy on open"`. csquad prefixes the task
+  ID, so the session shows as `T12 · retry sqlite busy on open` in agent view;
+  do not put the ID or a status in the title yourself. Refer to tasks by their
+  ID (T12) when talking to the user.
 
 Finished workers usually leave a branch, often in a worktree under
 `.claude/worktrees/`. When the user asks to merge or clean up:
@@ -42,6 +47,14 @@ Finished workers usually leave a branch, often in a worktree under
    edited the checkout in place as well.
 3. If finish reports a blocker, resolve it (merge the branch, or ask the user
    before discarding unmerged work or uncommitted files); never force around it.
+
+To give a running or finished task more instructions, use Claude Code's
+built-in `SendMessage` tool; csquad has no command for it. Address the
+session by its name, `T12 · TITLE` as shown in `csquad ls` (`ListAgents`
+lists the exact names). Write the message so it stands on its own, send it
+once, and do not wait for a reply: the worker acts on it without answering,
+and a finished session resumes work. Check the result later with
+`csquad peek`.
 
 Workers never report back to this session, and you should not poll them.
 Check status only when the user asks, using `csquad ls` or `csquad peek`.

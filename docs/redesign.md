@@ -103,7 +103,10 @@ it single. Every few seconds it:
    `claude --bg --name NAME [--agent A] [--model M] [--permission-mode P]
    --append-system-prompt WORKER_PROMPT PROMPT` in the task directory, and stores
    the returned session id. A launch failure marks the task `failed` with the
-   error text.
+   error text. NAME is always `T12 · TITLE`, where TITLE is `--name` or
+   the prompt's first line, so agent view lists sessions by task ID. The
+   worker prompt ends with the task ID, and asks the worker to name its
+   worktree `t12-SLUG` and any branch it creates `csquad/t12-SLUG`.
 4. Exits when no task is queued. The next `add` starts it again.
 
 A session that finished and later receives a message from the user becomes
@@ -112,13 +115,15 @@ A session that finished and later receives a message from the user becomes
 ### Workspace trust
 
 `claude --bg` refuses directories the user has not trusted. The dispatcher
-marks the task directory trusted in Claude Code's global state
+(and `csquad` for the console's directory) marks the directory trusted in Claude Code's global state
 (`projects[DIR].hasTrustDialogAccepted` in `~/.claude.json`, or
 `$CLAUDE_CONFIG_DIR/.claude.json`) before launching. This is an internal Claude
 Code file, not a supported interface, and the user accepted that risk: the file
 is rewritten atomically, but a concurrent write by a running Claude Code
-process can still lose one side's change. The home directory is refused,
-because Claude Code never persists trust for it.
+process can still lose one side's change. Claude Code's own trust prompt never
+saves trust for the home directory, but honours the entry when present, so a
+console started in `~` opens without asking. `add` still refuses the home
+directory: a task belongs in a project.
 
 ## Reading a session
 
@@ -182,7 +187,8 @@ tasks that ended more than 7 days ago.
 ```toml
 slots = 6                 # concurrent background sessions, 1..32
 model = ""                # default --model for queued sessions
-permission_mode = ""      # default --permission-mode for queued sessions
+permission_mode = "bypassPermissions"  # --permission-mode for the console and
+                                       # queued sessions; "" keeps Claude's default
 ```
 
 Unknown keys from the previous format are ignored.

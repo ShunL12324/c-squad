@@ -120,8 +120,12 @@ files; `--dry-run` shows the plan.
 ```toml
 slots = 6                 # concurrent sessions across all projects
 model = ""                # default --model for queued sessions
-permission_mode = ""      # default --permission-mode, e.g. "auto"
+permission_mode = "bypassPermissions"  # console and queued sessions; "" keeps Claude's default
 ```
+
+The default skips every permission prompt, like `--dangerously-skip-permissions`,
+so queued sessions never stall on approvals. `csquad` also marks the console's
+directory trusted, so it opens without the workspace trust prompt.
 
 `csquad config` shows the effective values.
 

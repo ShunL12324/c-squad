@@ -46,8 +46,41 @@ func console(args []string) error {
 	if err != nil {
 		return err
 	}
-	argv := append([]string{"claude", "--append-system-prompt", prompts.Console}, args...)
-	return syscall.Exec(bin, argv, os.Environ())
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	// Trust the directory up front, as for queued sessions. Failing that,
+	// Claude Code asks instead.
+	if dir, err := os.Getwd(); err == nil {
+		if dir, err = paths.Canonical(dir); err == nil {
+			err = claude.EnsureTrusted(dir)
+		}
+		if err != nil {
+			_, _ = fmt.Fprintf(os.Stderr, "csquad: could not mark this directory trusted: %v\n", err)
+		}
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		exe = "csquad"
+	}
+	return syscall.Exec(bin, consoleArgs(cfg, exe, args), os.Environ())
+}
+
+// consoleArgs builds the console's argv. The configured permission mode
+// applies unless the user chose one in args, and the csquad status line
+// unless the user passes their own --settings.
+func consoleArgs(cfg config.Config, exe string, args []string) []string {
+	argv := []string{"claude", "--append-system-prompt", prompts.Console}
+	if !slices.ContainsFunc(args, func(a string) bool { return a == "--settings" || strings.HasPrefix(a, "--settings=") }) {
+		argv = append(argv, "--settings", consoleSettings(exe))
+	}
+	if cfg.PermissionMode != "" && !slices.ContainsFunc(args, func(a string) bool {
+		return a == "--dangerously-skip-permissions" || a == "--permission-mode" || strings.HasPrefix(a, "--permission-mode=")
+	}) {
+		argv = append(argv, "--permission-mode", cfg.PermissionMode)
+	}
+	return append(argv, args...)
 }
 
 func openStore() (*queue.Store, string, error) {
@@ -98,7 +131,7 @@ func addCommand() *cobra.Command {
 			}
 			if home, err := os.UserHomeDir(); err == nil {
 				if h, err := paths.Canonical(home); err == nil && h == dir {
-					return errors.New("claude cannot start background sessions in the home directory without asking; use a project directory")
+					return errors.New("tasks run in a project directory, not the home directory; pass --cwd DIR")
 				}
 			}
 			store, dataDir, err := openStore()
@@ -127,7 +160,7 @@ func addCommand() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&cwd, "cwd", ".", "Directory the session starts in")
 	cmd.Flags().StringVar(&agent, "agent", "", "Claude Code agent to run as (see .claude/agents)")
-	cmd.Flags().StringVar(&name, "name", "", "Session display name (default: task ID and prompt summary)")
+	cmd.Flags().StringVar(&name, "name", "", "Short task title shown after the task ID, as in \"T12 · TITLE\" (default: the prompt's first line)")
 	cmd.Flags().StringVar(&model, "model", "", "Model for this session (default: config model)")
 	cmd.Flags().StringVar(&file, "file", "", "Read the prompt from FILE, or '-' for stdin")
 	_ = cmd.MarkFlagDirname("cwd")
@@ -195,11 +228,7 @@ func lsCommand() *cobra.Command {
 				if all {
 					row = append(row, shortDir(t.Cwd))
 				}
-				title := t.Name
-				if title == "" {
-					title = queue.Summary(t.Prompt, 40)
-				}
-				row = append(row, title, latest)
+				row = append(row, t.Title(40), latest)
 				_, _ = fmt.Fprintln(w, strings.Join(row, "\t"))
 			}
 			if err := w.Flush(); err != nil {
@@ -472,6 +501,10 @@ func finishCommand() *cobra.Command {
 				_, _ = fmt.Fprintf(out, "%s is already %s\n", t.Label(), t.State)
 				return nil
 			case queue.Failed:
+				if dryRun {
+					_, _ = fmt.Fprintf(out, "%s never started a session; it would only be marked finished\n", t.Label())
+					return nil
+				}
 				_, _ = fmt.Fprintf(out, "%s never started a session; marked finished\n", t.Label())
 				return store.Finish(t.ID)
 			}
@@ -516,7 +549,9 @@ func finishCommand() *cobra.Command {
 
 func printPlan(w io.Writer, t queue.Task, p finish.Plan, live bool) {
 	if p.Target != "" {
-		_, _ = fmt.Fprintf(w, "%s · merged into %s?\n", t.Label(), p.Target)
+		_, _ = fmt.Fprintf(w, "%s · %s (target %s)\n", t.Label(), t.Title(48), p.Target)
+	} else {
+		_, _ = fmt.Fprintf(w, "%s · %s\n", t.Label(), t.Title(48))
 	}
 	if live {
 		_, _ = fmt.Fprintf(w, "  remove session %s\n", t.Session)
